@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Color & Shape Matching Game</title>
+  <style>
+    :root{
+      --card:#fff; --ink:#111; --muted:#666; --bg:#f0f0f0; --brand:#3366ff;
+    }
+    *{box-sizing:border-box}
+    body{
+      font-family: Arial, sans-serif;
+      display:flex; justify-content:center; align-items:center;
+      min-height:100vh; margin:0; background:var(--bg);
+    }
+    .game-container{ text-align:center; background:var(--card); padding:24px; border-radius:16px; box-shadow:0 8px 24px rgba(0,0,0,.08); width:min(900px, 95vw); }
+    h1{ margin:0 0 8px; font-size:1.6rem; }
+    .hint{ color:var(--muted); margin-top:0; margin-bottom:12px; }
+
+    .target-wrap{
+      display:grid; gap:10px; place-items:center; margin:10px 0 20px;
+      grid-template-columns: 160px 1fr; align-items:center;
+    }
+    @media (max-width:640px){
+      .target-wrap{ grid-template-columns: 1fr; }
+    }
+    .target-card{
+      width:160px; height:160px; border:2px solid #000; border-radius:12px;
+      display:grid; place-items:center; background:#fff;
+    }
+    .target-info{
+      font-size:1rem; color:#222;
+    }
+    .pill{
+      display:inline-block; padding:.25rem .6rem; border-radius:999px; background:#eef3ff; color:#2748b3; font-weight:600; margin-inline:4px;
+    }
+
+    .options{
+      display:grid; gap:14px; justify-content:center;
+      grid-template-columns: repeat( auto-fit, minmax(120px, 1fr) );
+      margin-top:6px;
+    }
+    .option{
+      background:#fff; border:2px solid #000; border-radius:12px; cursor:pointer;
+      padding:10px; display:grid; place-items:center; transition:transform .08s ease, box-shadow .1s ease, opacity .2s ease;
+      user-select:none;
+    }
+    .option:active{ transform:scale(.98); }
+    .option svg{ width:86px; height:86px; display:block; }
+
+    #message{ margin:14px 0 8px; font-size:1.1rem; min-height:1.3em; }
+    #reset-button{
+      padding:10px 20px; font-size:1rem; cursor:pointer; border:none; border-radius:10px; background:var(--brand); color:#fff; font-weight:700;
+      box-shadow:0 4px 12px rgba(51,102,255,.25);
+    }
+    .faded{ opacity:.15; pointer-events:none; }
+    .sr{ position:absolute; left:-9999px; }
+  </style>
+</head>
+<body>
+  <div class="game-container">
+    <h1>Color & Shape Matching Game</h1>
+    <p class="hint">Pick the option that matches <strong>both</strong> the <em>shape</em> and the <em>color</em>.</p>
+
+    <div class="target-wrap">
+      <div id="target-card" class="target-card" aria-label="Target shape to match"></div>
+      <div class="target-info" id="target-text"></div>
+    </div>
+
+    <div id="message"></div>
+    <div class="options" id="options"></div>
+    <button id="reset-button">New Round</button>
+  </div>
+
+  <script>
+    const targetCard = document.getElementById('target-card');
+    const targetText = document.getElementById('target-text');
+    const optionsEl = document.getElementById('options');
+    const messageEl = document.getElementById('message');
+    const resetBtn = document.getElementById('reset-button');
+
+    const SHAPES = ['circle','square','triangle','star','hexagon'];
+    const OPTION_COUNT = 6;
+
+    let options = [];
+    let picked;
+
+    // --- SVG helpers ---
+    function svgWrap(inner, size = 120){
+      return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
+    }
+    function circle(fill, size=120){
+      const r = size*0.35, cx=size/2, cy=size/2;
+      return svgWrap(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/>`, size);
+    }
+    function square(fill, size=120){
+      const s = size*0.7, x=(size-s)/2, y=(size-s)/2, rx=12;
+      return svgWrap(`<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="${rx}" fill="${fill}"/>`, size);
+    }
+    function triangle(fill, size=120){
+      const p1 = `${size/2},${size*0.18}`;
+      const p2 = `${size*0.85},${size*0.82}`;
+      const p3 = `${size*0.15},${size*0.82}`;
+      return svgWrap(`<polygon points="${p1} ${p2} ${p3}" fill="${fill}"/>`, size);
+    }
+    function polygonPoints(n, cx, cy, r, rotation= -Math.PI/2){
+      const pts=[];
+      for(let i=0;i<n;i++){
+        const a = rotation + i*(2*Math.PI/n);
+        pts.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]);
+      }
+      return pts.map(p=>p.join(',')).join(' ');
+    }
+    function hexagon(fill, size=120){
+      const cx=size/2, cy=size/2, r=size*0.38;
+      const pts = polygonPoints(6, cx, cy, r);
+      return svgWrap(`<polygon points="${pts}" fill="${fill}"/>`, size);
+    }
+    function star(fill, size=120){
+      const cx=size/2, cy=size/2, outer=size*0.40, inner=size*0.18;
+      const n=5, points=[];
+      for(let i=0;i<n*2;i++){
+        const r = (i%2===0)? outer : inner;
+        const a = -Math.PI/2 + i*(Math.PI/n);
+        points.push([cx + r*Math.cos(a), cy + r*Math.sin(a)]);
+      }
+      const pts = points.map(p=>p.join(',')).join(' ');
+      return svgWrap(`<polygon points="${pts}" fill="${fill}"/>`, size);
+    }
+    function shapeSVG(shape, color){
+      switch(shape){
+        case 'circle': return circle(color);
+        case 'square': return square(color);
+        case 'triangle': return triangle(color);
+        case 'star': return star(color);
+        case 'hexagon': return hexagon(color);
+        default: return square(color);
+      }
+    }
+
+    // --- Color helpers ---
+    function randomColor(){ // rgb string
+      const r = Math.floor(Math.random()*256);
+      const g = Math.floor(Math.random()*256);
+      const b = Math.floor(Math.random()*256);
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    // --- Game logic ---
+    function init(){
+      resetBtn.addEventListener('click', resetGame);
+      resetGame();
+    }
+
+    function resetGame(){
+      messageEl.textContent = '';
+      resetBtn.textContent = 'New Round';
+
+      // Build a unique set of (shape,color) pairs; guarantee at least one of each dimension varies
+      const seen = new Set();
+      options = [];
+      while(options.length < OPTION_COUNT){
+        const shape = SHAPES[Math.floor(Math.random()*SHAPES.length)];
+        const color = randomColor();
+        const key = `${shape}|${color}`;
+        if(!seen.has(key)){
+          seen.add(key);
+          options.push({shape, color});
+        }
+      }
+      picked = options[Math.floor(Math.random()*options.length)];
+
+      // Render target
+      targetCard.innerHTML = shapeSVG(picked.shape, picked.color);
+      targetText.innerHTML = `
+        Match the shape <span class="pill">${picked.shape}</span>
+       and the color <span class="pill">${picked.color}</span>.
+      `;
+
+      // Render options
+      optionsEl.innerHTML = '';
+      options.forEach(({shape,color})=>{
+        const card = document.createElement('button');
+        card.className = 'option';
+        card.setAttribute('data-shape', shape);
+        card.setAttribute('data-color', color);
+        card.innerHTML = shapeSVG(shape, color);
+
+        card.addEventListener('click', () => {
+          const isMatch = (shape === picked.shape) && (color === picked.color);
+          if(isMatch){
+            messageEl.textContent = 'Correct! 🎉';
+            resetBtn.textContent = 'Play Again?';
+            // fade out non-matching options, and set target to the winning combo (already is)
+            document.querySelectorAll('.option').forEach(opt=>{
+              const s = opt.getAttribute('data-shape');
+              const c = opt.getAttribute('data-color');
+              if(!(s===picked.shape && c===picked.color)){
+                opt.classList.add('faded');
+              }
+            });
+          } else {
+            messageEl.textContent = 'Try Again!';
+            card.classList.add('faded');
+          }
+        });
+
+        optionsEl.appendChild(card);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

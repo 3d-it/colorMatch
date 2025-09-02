@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Color Matching Game</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f0f0f0;
+        }
+
+        .game-container {
+            text-align: center;
+        }
+
+        .color-display {
+            width: 150px;
+            height: 150px;
+            margin: 20px auto;
+            border: 2px solid #000;
+        }
+
+        .color-options {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .color-option {
+            width: 100px;
+            height: 100px;
+            margin: 10px;
+            cursor: pointer;
+            border: 2px solid #000;
+        }
+
+        #message {
+            margin: 20px;
+            font-size: 1.2em;
+        }
+
+        #reset-button {
+            padding: 10px 20px;
+            font-size: 1em;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>Color Matching Game</h1>
+        <div id="color-display" class="color-display"></div>
+        <div id="message"></div>
+        <div class="color-options" id="color-options"></div>
+        <button id="reset-button">New Colors</button>
+    </div>
+    <script>
+        const colorDisplay = document.getElementById('color-display');
+        const colorOptionsContainer = document.getElementById('color-options');
+        const messageDisplay = document.getElementById('message');
+        const resetButton = document.getElementById('reset-button');
+
+        let colors = [];
+        let pickedColor;
+
+        function init() {
+            resetButton.addEventListener('click', resetGame);
+            resetGame();
+        }
+
+        function resetGame() {
+            colors = generateRandomColors(6);
+            pickedColor = pickColor();
+            colorDisplay.style.backgroundColor = pickedColor;
+            messageDisplay.textContent = '';
+            resetButton.textContent = 'New Colors';
+            setupColorOptions();
+        }
+
+        function setupColorOptions() {
+            colorOptionsContainer.innerHTML = '';
+            colors.forEach(color => {
+                const colorOption = document.createElement('div');
+                colorOption.classList.add('color-option');
+                colorOption.style.backgroundColor = color;
+                colorOption.addEventListener('click', () => {
+                    if (color === pickedColor) {
+                        messageDisplay.textContent = 'Correct!';
+                        changeColors(pickedColor);
+                        resetButton.textContent = 'Play Again?';
+                    } else {
+                        messageDisplay.textContent = 'Try Again!';
+                        colorOption.style.backgroundColor = '#f0f0f0';
+                    }
+                });
+                colorOptionsContainer.appendChild(colorOption);
+            });
+        }
+
+        function changeColors(color) {
+            const colorOptions = document.querySelectorAll('.color-option');
+            colorOptions.forEach(option => {
+                option.style.backgroundColor = color;
+            });
+        }
+
+        function pickColor() {
+            const randomIndex = Math.floor(Math.random() * colors.length);
+            return colors[randomIndex];
+        }
+
+        function generateRandomColors(num) {
+            const arr = [];
+            for (let i = 0; i < num; i++) {
+                arr.push(randomColor());
+            }
+            return arr;
+        }
+
+        function randomColor() {
+            const r = Math.floor(Math.random() * 256);
+            const g = Math.floor(Math.random() * 256);
+            const b = Math.floor(Math.random() * 256);
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        init();
+    </script>
+</body>
+</html>
